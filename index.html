@@ -50,6 +50,7 @@ dialog::backdrop{background:#1a0b03a8}dialog form{display:grid;gap:14px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
 .chips [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .tglw{display:grid;grid-template-columns:50px minmax(0,1fr) 50px;gap:8px;align-items:end}.tglw button{height:50px;padding:0;font-size:26px}.row small{display:block;font-size:14px;color:var(--mut)}
+.stoklama{background:var(--soft);border-radius:16px;padding:16px;display:grid;gap:10px;justify-items:start}.stoklama button{background:var(--act);color:var(--on)}
 .kpi .all{grid-column:1/-1}.kpi .all b{font-size:34px}
 </style></head><body>
 <header><div class="in"><h1>Catatan telur &amp; beras</h1><p class="big" id="today">Rp0</p><p id="todaysub">Penjualan hari ini</p></div></header>
@@ -71,10 +72,11 @@ dialog::backdrop{background:#1a0b03a8}dialog form{display:grid;gap:14px}
 <section id="v-laporan" hidden>
  <div class="chips" id="per"></div>
  <div id="hariw" class="tglw"><button type="button" id="hmin" aria-label="Hari sebelumnya">‹</button><label for="hari">Pilih tanggal<input type="date" id="hari"></label><button type="button" id="hplus" aria-label="Hari berikutnya">›</button></div>
- <label for="bulan" id="bulanw">Pilih bulan<input type="month" id="bulan"></label>
  <div class="kpi" id="kpi"></div>
  <div><button type="button" id="xls" disabled>Unduh Excel</button><p class="err" id="xerr" role="alert" hidden></p></div>
  <div id="log"></div>
+ <div class="stoklama" id="lama" hidden><h3 id="lamaj"></h3><p id="lamat"></p><button type="button" id="lamax">Unduh Excel bulan lalu</button></div>
+ <p class="mut">Rekap dikosongkan otomatis setiap ganti bulan. Catatan bulan lalu masih bisa diunduh selama satu bulan, lalu dihapus permanen.</p>
  <div style="display:grid;gap:10px"><h2>Cadangan data</h2><p class="mut">Catatan hanya tersimpan di HP ini. Simpan ke satu file secara rutin, untuk berjaga-jaga atau pindah HP. Memulihkan akan menggabungkan isi file dengan catatan yang ada.</p><div class="chips"><button id="bsimpan" disabled>Simpan cadangan</button><button id="bpulih" disabled>Pulihkan cadangan</button></div><input type="file" id="bfile" hidden><p class="err" id="berr" role="alert" hidden></p></div>
 </section>
 </main>
@@ -89,6 +91,7 @@ const siap=new Promise((y,n)=>{const q=indexedDB.open('catatan-jualan',1);q.onup
  q.onsuccess=()=>{D=q.result;const c=D.transaction('doc').objectStore('doc').openCursor();c.onerror=()=>n(c.error);c.onsuccess=()=>{const k=c.result;if(!k)return y();M[k.key]=k.value;k.continue()}}});
 window.Android={siap,paths:()=>JSON.stringify(Object.keys(M)),get:p=>M[p],
  put:(p,v)=>new Promise(y=>{try{const t=D.transaction('doc','readwrite');t.objectStore('doc').put(v,p);t.oncomplete=()=>{kanal?.postMessage([p,v]);navigator.storage?.persist?.().catch(()=>{});y(true)};t.onerror=t.onabort=()=>y(false)}catch{y(false)}}),
+ hapus:p=>new Promise(y=>{try{const t=D.transaction('doc','readwrite');t.objectStore('doc').delete(p);t.oncomplete=()=>{delete M[p];kanal?.postMessage([p,'null']);y(true)};t.onerror=t.onabort=()=>y(false)}catch{y(false)}}),
  save:(nama,mime,b64)=>{const u=URL.createObjectURL(new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],{type:mime})),a=document.createElement('a');a.href=u;a.download=nama;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);__saved('ok')}};
 // Aplikasi yang terbuka di tab lain ikut diperbarui
 if(kanal)kanal.onmessage=e=>__luar(e.data[0],JSON.parse(e.data[1]));
@@ -103,9 +106,9 @@ const merge=(a,b)=>{for(const k in b)a[k]=obj(b[k])&&obj(a[k])?merge({...a[k]},b
 const snap=p=>({id:p.split('/').pop(),exists:p in S,data:()=>S[p],metadata:{fromCache:false,hasPendingWrites:false}});
 const col=c=>({docs:Object.keys(S).filter(p=>p.startsWith(c+'/')).sort().map(snap),metadata:{fromCache:false,hasPendingWrites:false}});
 const write=async(p,v)=>{if(!await Android.put(p,JSON.stringify(v)))throw{code:'penuh'};terap(p,v)};
-const terap=window.__luar=(p,v)=>{S[p]=v;for(const[k,f]of L)if(k===p)f(snap(p));else if(p.startsWith(k+'/'))f(col(k))};
+const terap=window.__luar=(p,v)=>{if(v===null)delete S[p];else S[p]=v;for(const[k,f]of L)if(k===p)f(snap(p));else if(p.startsWith(k+'/'))f(col(k))};
 const listen=(k,f,first)=>{L.push([k,f]);queueMicrotask(()=>f(first()));return()=>{}};
-const db={doc:p=>({get:async()=>snap(p),set:async v=>await write(p,copy(v)),update:async v=>{if(!(p in S))throw{code:'invalid_argument'};await write(p,merge({...S[p]},copy(v)))},onSnapshot:f=>listen(p,f,()=>snap(p))}),
+const db={doc:p=>({delete:async()=>{if(!await Android.hapus(p))throw{code:'penuh'};terap(p,null)},get:async()=>snap(p),set:async v=>await write(p,copy(v)),update:async v=>{if(!(p in S))throw{code:'invalid_argument'};await write(p,merge({...S[p]},copy(v)))},onSnapshot:f=>listen(p,f,()=>snap(p))}),
  collection:c=>({onSnapshot:f=>listen(c,f,()=>col(c))})};
 const mime={png:'image/png',csv:'text/csv',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};let wait;
 window.__saved=c=>{const w=wait;wait=null;if(w)c==='ok'?w[0]({status:'saved'}):w[1]({code:c})};
@@ -141,6 +144,9 @@ const prods=()=>{const a={...DEF,...pdoc};return Object.keys(a).map(id=>({id,...
 let cache=null;
 // Jenis catatan lain (pengeluaran, stok) dari versi sebelumnya tetap tersimpan tetapi tidak ditampilkan
 const all=()=>cache||(cache=Object.entries(days).flatMap(([tgl,d])=>Object.entries(d.t||{}).filter(([,t])=>t&&t.tipe==='jual').map(([id,t])=>({...t,satuan:t.satuan==='tray'?'rak':t.satuan,id,tgl}))).sort((a,b)=>a.tgl<b.tgl?1:a.tgl>b.tgl?-1:N(b.ts)-N(a.ts)));
+// Yang tampil hanya bulan berjalan; catatan sebelum bulan ini menunggu dihapus
+const bln=()=>now().slice(0,7),ini=()=>all().filter(t=>t.tgl.startsWith(bln())),tua=()=>all().filter(t=>t.tgl<bln());
+const nb=m=>tg(m+'-01',{month:'long',year:'numeric'});
 const sumb=(a,k)=>a.reduce((s,t)=>s+N(t[k]),0);
 
 // Penyimpanan: satu dokumen per hari, tiap transaksi satu kunci, ditulis bergiliran
@@ -178,7 +184,7 @@ $('f-jual').onsubmit=e=>{e.preventDefault();if(busy||!ready)return;const p=cur()
 // Jam diambil dari waktu simpan; kosong kalau tanggal catatan lama pernah dipindah tanpa jam
 const jam=t=>{const d=new Date(N(t.ts));return N(t.ts)&&iso(d)===t.tgl?String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):''};
 const waktu=t=>tg(t.tgl,{day:'numeric',month:'short',year:'numeric'})+(jam(t)?', jam '+jam(t).replace(':','.'):'');
-const pilih=()=>{const m=$('bulan').value,h=$('hari').value;return per==='hari'?[now(),tg(now())]:per==='tgl'?[h,tg(h)]:per==='bulan'?[m,tg(m+'-01',{month:'long',year:'numeric'})]:['','Semua tanggal']};
+const pilih=()=>{const h=$('hari').value;return per==='hari'?[now(),tg(now())]:per==='tgl'?[h,tg(h)]:[bln(),nb(bln())]};
 // File .xlsx dibuat langsung di HP: beberapa berkas XML di dalam zip tanpa kompresi
 const crcT=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
 const crc=b=>{let c=~0;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);return~c>>>0};
@@ -203,16 +209,19 @@ function xlsx(l,judul){
   'xl/_rels/workbook.xml.rels':`${H}<Relationships xmlns="${O}package/2006/relationships">${[1,2].map(i=>`<Relationship Id="rId${i}" Type="${O}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rId3" Type="${O}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
   'xl/styles.xml':`${H}<styleSheet xmlns="${O}spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="hh:mm"/><numFmt numFmtId="166" formatCode="&quot;Rp&quot;#,##0"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC21F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">${[[0,0,0],[0,2,0],[0,1,2],[164,0,0],[165,0,0],[0,0,0],[166,0,0],[166,1,0],[0,1,0]].map(([n,f,b])=>`<xf numFmtId="${n}" fontId="${f}" fillId="${b}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
   'xl/worksheets/sheet1.xml':sheet(data,[13,8,18,10,16,14,16],3),'xl/worksheets/sheet2.xml':sheet(rk,[18,16,16,16],3)})}
-$('xls').onclick=async()=>{const[awal,judul]=pilih(),l=all().filter(t=>t.tgl.startsWith(awal)),e=$('xerr');e.hidden=true;try{await dl.save({filename:`penjualan-${awal||'semua'}.xlsx`,data:xlsx(l,judul)});toast('File Excel diunduh')}catch(x){if(x?.code!=='declined'){e.hidden=false;e.textContent='File Excel tidak bisa dibuat di perangkat ini.'}}};
+$('xls').onclick=()=>{const[awal,judul]=pilih();unduh(ini().filter(t=>t.tgl.startsWith(awal)),judul,awal)};
+$('lamax').onclick=()=>{const l=tua();if(l.length)unduh(l,rentang(l),[...new Set([l.at(-1),l[0]].map(t=>t.tgl.slice(0,7)))].join('-sampai-'))};
+const rentang=l=>[...new Set([l.at(-1),l[0]].map(t=>nb(t.tgl.slice(0,7))))].join(' sampai ');
+const unduh=async(l,judul,nama)=>{const e=$('xerr');e.hidden=true;try{await dl.save({filename:`penjualan-${nama}.xlsx`,data:xlsx(l,judul)});toast('File Excel diunduh')}catch(x){if(x?.code!=='declined'){e.hidden=false;e.textContent='File Excel tidak bisa dibuat di perangkat ini.';e.scrollIntoView({block:'center'})}}};
 function rekap(){
- chips($('per'),[['hari','Hari ini'],['tgl','Per tanggal'],['bulan','Per bulan'],['semua','Semua']],per,k=>{per=k;show=60;rekap()});$('bulanw').hidden=per!=='bulan';if(!$('bulan').value)$('bulan').value=now().slice(0,7);
- $('hariw').hidden=per!=='tgl';if(!$('hari').value)$('hari').value=now();$('hplus').disabled=$('hari').value>=now();
- const[awal]=pilih(),l=all().filter(t=>t.tgl.startsWith(awal)),a=sumb(l,'total'),by={};
+ chips($('per'),[['hari','Hari ini'],['tgl','Per tanggal'],['bulan','Bulan ini']],per,k=>{per=k;show=60;rekap()});
+ $('hariw').hidden=per!=='tgl';$('hari').min=bln()+'-01';$('hari').max=now();if(!$('hari').value.startsWith(bln()))$('hari').value=now();$('hplus').disabled=$('hari').value>=now();$('hmin').disabled=$('hari').value<=bln()+'-01';
+ const[awal]=pilih(),l=ini().filter(t=>t.tgl.startsWith(awal)),a=sumb(l,'total'),by={};
  for(const t of l){const x=by[t.p]??={nama:t.nama,q:{},total:0};x.q[t.satuan]=r3((x.q[t.satuan]||0)+N(t.qty));x.total+=N(t.total)}
  $('kpi').innerHTML=`<div class="all">Total penjualan<b>${rp(a)}</b></div>${Object.values(by).sort((x,y)=>x.nama.localeCompare(y.nama)).map(x=>`<div>${esc(x.nama)} terjual${Object.entries(x.q).map(([u,n])=>`<b>${ang(n)} ${esc(u)}</b>`).join('')}${rp(x.total)}</div>`).join('')}`;
- $('xls').disabled=!dl||!l.length;const g={};for(const t of l)(g[t.tgl]??=[]).push(t);const k=Object.keys(g);
+ $('xls').disabled=!dl||!l.length;const o=tua();$('lama').hidden=!o.length;$('lamax').disabled=!dl;if(o.length){$('lamaj').textContent='Penjualan '+rentang(o)+': '+rp(sumb(o,'total'));$('lamat').textContent=`${o.length} catatan ini sudah dikeluarkan dari rekap dan akan dihapus permanen. Unduh dulu kalau masih diperlukan.`}const g={};for(const t of l)(g[t.tgl]??=[]).push(t);const k=Object.keys(g);
  $('log').innerHTML=k.length?k.slice(0,show).map(d=>`<div class="day"><span>${d===now()?'Hari ini':tg(d)}</span><span>${rp(sumb(g[d],'total'))}</span></div>${g[d].map(t=>`<button type="button" class="row" data-t="${esc(t.tgl+'/'+t.id)}"><span><b>${esc(t.nama)}</b>${ang(t.qty)} ${esc(t.satuan)} × ${rp(t.harga)}<small>${waktu(t)}</small></span><b>${rp(t.total)}</b></button>`).join('')}`).join('')+(k.length>show?'<p style="margin-top:14px"><button type="button" id="more">Tampilkan hari sebelumnya</button></p>':''):'<p class="mut">Belum ada catatan pada waktu ini.</p>'}
-$('bulan').onchange=$('hari').onchange=rekap;
+$('hari').onchange=rekap;
 for(const[b,d]of[['hmin',-1],['hplus',1]])$(b).onclick=()=>{const[y,m,h]=$('hari').value.split('-');$('hari').value=iso(new Date(y,m-1,+h+d));rekap()};
 $('log').onclick=e=>{if(e.target.id==='more'){show+=60;return rekap()}const b=e.target.closest('.row');if(b)ubah(b.dataset.t)};
 
@@ -227,7 +236,7 @@ $('df').onsubmit=async e=>{e.preventDefault();const ok=$('dok');if(!D||ok.disabl
  if(!uang)return derr('Isi harga jualnya.');if(!tgl)return derr('Isi tanggalnya.');
  const j=$('d-jam').value;if(j&&(j!==jam(D)||tgl!==old)){const[y,m,h]=tgl.split('-'),[a,b]=j.split(':');n.ts=+new Date(y,m-1,h,a,b)}
  const qty=pd($('d-qty').value);if(!(qty>0))return derr('Isi jumlahnya.');n.qty=qty;n.kg=r3(qty*N(o.isi));n.harga=uang;n.total=Math.round(qty*uang);n.modal=Math.round(N(o.kg)?N(o.modal)/N(o.kg)*n.kg:0);
- ok.disabled=true;try{await put(tgl,{[id]:n});if(tgl!==old)await put(old,{[id]:null});$('dlg').close();toast('Perubahan disimpan')}catch(x){ok.disabled=false;derr(why(x))}};
+ ok.disabled=true;try{await put(tgl,{[id]:n});if(tgl!==old)await put(old,{[id]:null});$('dlg').close();toast(tgl<bln()?'Dipindah ke catatan bulan lalu':'Perubahan disimpan')}catch(x){ok.disabled=false;derr(why(x))}};
 
 // Cadangan: satu file berisi semua barang, catatan harian dan nama toko
 const berr=m=>{$('berr').hidden=!m;$('berr').textContent=m||''};
@@ -247,13 +256,17 @@ function draw(){const l=all().filter(t=>t.tgl===now());$('today').textContent=rp
 function go(v){view=v;for(const s of['catat','laporan'])$('v-'+s).hidden=s!==v;for(const b of document.querySelectorAll('nav button'))b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');scrollTo(0,0);draw()}
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)};
 const stat=m=>{$('status').hidden=!m;$('status').textContent=m||''};
-let day=now();setInterval(()=>{if(day!==now()){day=now();draw()}},60000);
+let day=now();setInterval(()=>{if(day!==now()){day=now();draw();bersih()}},60000);
+// Hapus permanen catatan yang lebih tua dari bulan lalu. Baru dijalankan di hari pemakaian kedua pada bulan itu,
+// supaya pengguna sempat mengunduh dan jam HP yang salah sesaat tidak menghapus apa pun
+async function bersih(){if(!ready)return;try{const r=db.doc('atur/bersih'),d=(await r.get()).data(),m=bln();if(d?.bulan!==m)return await job(()=>r.set({bulan:m,lihat:now()}));if(now()<=d.lihat)return;
+ const[y,b]=m.split('-'),batas=iso(new Date(y,b-2,1));for(const k of Object.keys(days))if(/^\d{4}-\d\d-\d\d$/.test(k)&&k<batas)await job(()=>db.doc('hari/'+k).delete())}catch{}}
 async function start(){go('catat');price();
  db=await window.claude?.use?.('db').catch(()=>null);
  if(!db)return stat('Penyimpanan tidak tersedia. Matikan mode penyamaran atau coba browser lain.');
  dl=await window.claude.use('downloads').catch(()=>null);
  const bad=()=>{ready=false;stat('Catatan tidak bisa dibuka. Muat ulang halaman ini.');draw()};
- const got=()=>{if(gotP&&gotD&&!ready){ready=true;stat();price()}draw()};
+ const got=()=>{if(gotP&&gotD&&!ready){ready=true;stat();price();bersih()}draw()};
  db.doc('atur/toko').onSnapshot(s=>{toko=s.data()||{}},()=>{});
  db.collection('barang').onSnapshot(s=>{pdoc=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));gotP=1;got()},bad);
  db.collection('hari').onSnapshot(s=>{days=Object.fromEntries(s.docs.map(x=>[x.id,x.data()]));cache=null;gotD=1;got()},bad)}
