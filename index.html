@@ -49,6 +49,7 @@ dialog::backdrop{background:#1a0b03a8}dialog form{display:grid;gap:14px}
 
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
 .chips [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tglw{display:grid;grid-template-columns:50px minmax(0,1fr) 50px;gap:8px;align-items:end}.tglw button{height:50px;padding:0;font-size:26px}.row small{display:block;font-size:14px;color:var(--mut)}
 .kpi .all{grid-column:1/-1}.kpi .all b{font-size:34px}
 </style></head><body>
 <header><div class="in"><h1>Catatan telur &amp; beras</h1><p class="big" id="today">Rp0</p><p id="todaysub">Penjualan hari ini</p></div></header>
@@ -69,6 +70,7 @@ dialog::backdrop{background:#1a0b03a8}dialog form{display:grid;gap:14px}
 </section>
 <section id="v-laporan" hidden>
  <div class="chips" id="per"></div>
+ <div id="hariw" class="tglw"><button type="button" id="hmin" aria-label="Hari sebelumnya">‹</button><label for="hari">Pilih tanggal<input type="date" id="hari"></label><button type="button" id="hplus" aria-label="Hari berikutnya">›</button></div>
  <label for="bulan" id="bulanw">Pilih bulan<input type="month" id="bulan"></label>
  <div class="kpi" id="kpi"></div>
  <div id="log"></div>
@@ -172,25 +174,31 @@ $('f-jual').onsubmit=e=>{e.preventDefault();if(busy||!ready)return;const p=cur()
   // Harga terakhir diingat untuk penjualan berikutnya
   if(harga!==N(u.harga)){const{id:_,...x}=p;await saveP(p.id,{...x,satuan:x.satuan.map((y,j)=>j===i?{...y,harga}:y)}).catch(()=>{})}})};
 
+// Jam diambil dari waktu simpan; kosong kalau tanggal catatan lama pernah dipindah tanpa jam
+const jam=t=>{const d=new Date(N(t.ts));return N(t.ts)&&iso(d)===t.tgl?String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):''};
+const waktu=t=>tg(t.tgl,{day:'numeric',month:'short',year:'numeric'})+(jam(t)?', jam '+jam(t).replace(':','.'):'');
 function rekap(){
- chips($('per'),[['hari','Hari ini'],['bulan','Per bulan'],['semua','Semua']],per,k=>{per=k;show=60;rekap()});$('bulanw').hidden=per!=='bulan';if(!$('bulan').value)$('bulan').value=now().slice(0,7);
- const awal=per==='hari'?now():per==='bulan'?$('bulan').value:'',l=all().filter(t=>t.tgl.startsWith(awal)),a=sumb(l,'total'),by={};
+ chips($('per'),[['hari','Hari ini'],['tgl','Per tanggal'],['bulan','Per bulan'],['semua','Semua']],per,k=>{per=k;show=60;rekap()});$('bulanw').hidden=per!=='bulan';if(!$('bulan').value)$('bulan').value=now().slice(0,7);
+ $('hariw').hidden=per!=='tgl';if(!$('hari').value)$('hari').value=now();$('hplus').disabled=$('hari').value>=now();
+ const awal=per==='hari'?now():per==='tgl'?$('hari').value:per==='bulan'?$('bulan').value:'',l=all().filter(t=>t.tgl.startsWith(awal)),a=sumb(l,'total'),by={};
  for(const t of l){const x=by[t.p]??={nama:t.nama,q:{},total:0};x.q[t.satuan]=r3((x.q[t.satuan]||0)+N(t.qty));x.total+=N(t.total)}
  $('kpi').innerHTML=`<div class="all">Total penjualan<b>${rp(a)}</b></div>${Object.values(by).sort((x,y)=>x.nama.localeCompare(y.nama)).map(x=>`<div>${esc(x.nama)} terjual${Object.entries(x.q).map(([u,n])=>`<b>${ang(n)} ${esc(u)}</b>`).join('')}${rp(x.total)}</div>`).join('')}`;
  const g={};for(const t of l)(g[t.tgl]??=[]).push(t);const k=Object.keys(g);
- $('log').innerHTML=k.length?k.slice(0,show).map(d=>`<div class="day"><span>${d===now()?'Hari ini':tg(d)}</span><span>${rp(sumb(g[d],'total'))}</span></div>${g[d].map(t=>`<button type="button" class="row" data-t="${esc(t.tgl+'/'+t.id)}"><span><b>${esc(t.nama)}</b>${ang(t.qty)} ${esc(t.satuan)} × ${rp(t.harga)}</span><b>${rp(t.total)}</b></button>`).join('')}`).join('')+(k.length>show?'<p style="margin-top:14px"><button type="button" id="more">Tampilkan hari sebelumnya</button></p>':''):'<p class="mut">Belum ada catatan pada waktu ini.</p>'}
-$('bulan').onchange=rekap;
+ $('log').innerHTML=k.length?k.slice(0,show).map(d=>`<div class="day"><span>${d===now()?'Hari ini':tg(d)}</span><span>${rp(sumb(g[d],'total'))}</span></div>${g[d].map(t=>`<button type="button" class="row" data-t="${esc(t.tgl+'/'+t.id)}"><span><b>${esc(t.nama)}</b>${ang(t.qty)} ${esc(t.satuan)} × ${rp(t.harga)}<small>${waktu(t)}</small></span><b>${rp(t.total)}</b></button>`).join('')}`).join('')+(k.length>show?'<p style="margin-top:14px"><button type="button" id="more">Tampilkan hari sebelumnya</button></p>':''):'<p class="mut">Belum ada catatan pada waktu ini.</p>'}
+$('bulan').onchange=$('hari').onchange=rekap;
+for(const[b,d]of[['hmin',-1],['hplus',1]])$(b).onclick=()=>{const[y,m,h]=$('hari').value.split('-');$('hari').value=iso(new Date(y,m-1,+h+d));rekap()};
 $('log').onclick=e=>{if(e.target.id==='more'){show+=60;return rekap()}const b=e.target.closest('.row');if(b)ubah(b.dataset.t)};
 
 const fi=(id,l,v,x='')=>`<label for="${id}">${l}<input id="${id}" autocomplete="off" value="${esc(v)}" ${x}></label>`;
 const derr=m=>{const e=$('derr');if(e){e.hidden=false;e.textContent=m}else toast(m)};
 function ubah(key){const t=all().find(t=>t.tgl+'/'+t.id===key);if(!t)return;D=t;const R='data-rp inputmode="numeric"';
- $('df').innerHTML=`<h2>Ubah penjualan</h2><p>${esc(t.nama)}</p><div class="two">${fi('d-qty','Jumlah ('+esc(t.satuan)+')',String(N(t.qty)).replace('.',','),'inputmode="decimal"')}${fi('d-uang','Harga per '+esc(t.satuan),rib(N(t.harga)),R)}${fi('d-tgl','Tanggal',t.tgl,'type="date"')}</div><p class="err" id="derr" role="alert" hidden></p><button class="go" id="dok">Simpan perubahan</button><div class="sum"><button type="button" class="link" id="dx">Tutup</button><button type="button" class="link" id="ddel">Hapus catatan</button></div>`;
+ $('df').innerHTML=`<h2>Ubah penjualan</h2><p>${esc(t.nama)}</p><div class="two">${fi('d-qty','Jumlah ('+esc(t.satuan)+')',String(N(t.qty)).replace('.',','),'inputmode="decimal"')}${fi('d-uang','Harga per '+esc(t.satuan),rib(N(t.harga)),R)}${fi('d-tgl','Tanggal',t.tgl,'type="date"')}${fi('d-jam','Jam',jam(t),'type="time"')}</div><p class="err" id="derr" role="alert" hidden></p><button class="go" id="dok">Simpan perubahan</button><div class="sum"><button type="button" class="link" id="dx">Tutup</button><button type="button" class="link" id="ddel">Hapus catatan</button></div>`;
  $('dlg').showModal();$('dx').onclick=()=>$('dlg').close();
  $('ddel').onclick=async()=>{const{id,tgl,...o}=t;try{await put(tgl,{[id]:null});$('dlg').close();toast('Catatan dihapus',()=>put(tgl,{[id]:o}))}catch(e){derr(why(e))}}}
 $('dlg').onclose=()=>{D=null;$('df').innerHTML=''};
 $('df').onsubmit=async e=>{e.preventDefault();const ok=$('dok');if(!D||ok.disabled)return;const{id,tgl:old,...o}=D,n={...o},tgl=$('d-tgl').value,uang=pr($('d-uang').value);
  if(!uang)return derr('Isi harga jualnya.');if(!tgl)return derr('Isi tanggalnya.');
+ const j=$('d-jam').value;if(j&&(j!==jam(D)||tgl!==old)){const[y,m,h]=tgl.split('-'),[a,b]=j.split(':');n.ts=+new Date(y,m-1,h,a,b)}
  const qty=pd($('d-qty').value);if(!(qty>0))return derr('Isi jumlahnya.');n.qty=qty;n.kg=r3(qty*N(o.isi));n.harga=uang;n.total=Math.round(qty*uang);n.modal=Math.round(N(o.kg)?N(o.modal)/N(o.kg)*n.kg:0);
  ok.disabled=true;try{await put(tgl,{[id]:n});if(tgl!==old)await put(old,{[id]:null});$('dlg').close();toast('Perubahan disimpan')}catch(x){ok.disabled=false;derr(why(x))}};
 
