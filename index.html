@@ -59,10 +59,9 @@ dialog::backdrop{background:#1a0b03a8}dialog form{display:grid;gap:14px}
 <section id="v-catat">
  <form id="f-jual" style="display:grid;gap:18px" novalidate>
   <div id="picks" role="group" aria-label="Pilih barang"></div>
-  <div class="chips" id="units" role="group" aria-label="Satuan"></div>
   <div class="two">
    <label for="qty">Jumlah<span class="step"><button type="button" id="min" aria-label="Kurangi">−</button><input id="qty" inputmode="decimal" autocomplete="off" value="1"><button type="button" id="plus" aria-label="Tambah">+</button></span></label>
-   <label for="harga"><span id="hargal">Harga per kg</span><input id="harga" data-rp inputmode="numeric" autocomplete="off" placeholder="Rp"></label>
+   <label for="harga">Harga<input id="harga" data-rp inputmode="numeric" autocomplete="off" placeholder="Rp"></label>
   </div>
   <div class="sum"><span>Total</span><b id="total">Rp0</b></div>
   <button class="go" id="save" disabled>Simpan penjualan</button>
@@ -135,7 +134,7 @@ const DEF={telur:{nama:'Telur ayam',jenis:'telur',modal:0,urut:1,satuan:[{nama:'
 const ART={telur:`<svg viewBox="0 0 160 96" aria-hidden="true"><ellipse cx="80" cy="87" rx="66" ry="6" fill="#35190b" opacity=".18"/>${[[42,'#d98b52','#bb6c37'],[118,'#e4a26d','#c47a45'],[80,'#f0b985','#d3905a']].map(([x,a,b])=>`<path d="M${x} 10c15 0 25 24 25 42s-11 30-25 30-25-12-25-30 10-42 25-42z" fill="${a}"/><path d="M${x+9} 14c10 9 16 25 16 38 0 18-11 30-25 30-7 0-13-3-18-8 26 2 38-26 27-60z" fill="${b}"/><ellipse cx="${x-9}" cy="33" rx="4" ry="9" fill="#fff" opacity=".55" transform="rotate(18 ${x-9} 33)"/>`).join('')}<path d="M8 66q12 10 24 0t24 0 24 0 24 0 24 0 24 0l-6 22H14z" fill="#8a6a55"/><path d="M12 80h136l-2 8H14z" fill="#6b4f3d"/></svg>`,
  beras:`<svg viewBox="0 0 160 96" aria-hidden="true"><ellipse cx="82" cy="88" rx="62" ry="6" fill="#35190b" opacity=".18"/><path d="M44 24q36-14 72 0c12 20 14 44 6 62q-42 6-84 0c-8-18-6-42 6-62z" fill="#f3e4c4"/><path d="M104 20l12 4c12 20 14 44 6 62l-20 3c10-22 11-46 2-69z" fill="#d8c08f"/><path d="M46 26q34-34 68 0-34 12-68 0z" fill="#fff"/><path d="M42 23q38 15 76 0l2 8q-40 15-80 0z" fill="#c8ab73"/><g fill="#d9cdb4"><ellipse cx="68" cy="18" rx="5" ry="2"/><ellipse cx="82" cy="13" rx="5" ry="2" transform="rotate(30 82 13)"/><ellipse cx="94" cy="20" rx="5" ry="2" transform="rotate(-25 94 20)"/></g><path d="M56 47h42v26H56z" fill="#b32d12"/><text x="77" y="65" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="13" fill="#fff">BERAS</text></svg>`};
 let db,dl,pdoc={},days={},toko={},gotP=0,gotD=0,ready=false,view='catat',per='hari',show=60,busy=false,D=null;
-let F={p:'telur',u:0,id:uid()};
+let F={p:'telur',id:uid()};
 // Data lama beras memakai satuan kg: ganti jadi liter, harganya diisi ulang karena harga per kg tidak sama dengan per liter
 const liter=p=>{if(p.jenis!=='beras'||!Array.isArray(p.satuan)||!p.satuan.some(u=>u.nama==='kg'))return p;const ada=p.satuan.some(u=>u.nama==='liter');return{...p,satuan:p.satuan.flatMap(u=>u.nama!=='kg'?[u]:ada?[]:[{nama:'liter',kg:.8,harga:0}])}};
 // Tray dan rak sama isinya: hanya namanya yang diganti, harga tetap
@@ -147,6 +146,8 @@ const all=()=>cache||(cache=Object.entries(days).flatMap(([tgl,d])=>Object.entri
 // Yang tampil hanya bulan berjalan; catatan sebelum bulan ini menunggu dihapus
 const bln=()=>now().slice(0,7),ini=()=>all().filter(t=>t.tgl.startsWith(bln())),tua=()=>all().filter(t=>t.tgl<bln());
 const nb=m=>tg(m+'-01',{month:'long',year:'numeric'});
+// Catatan baru tidak memakai satuan; catatan lama yang punya satuan tetap menampilkannya
+const sat=t=>t.satuan?' '+t.satuan:'';
 const sumb=(a,k)=>a.reduce((s,t)=>s+N(t[k]),0);
 
 // Penyimpanan: satu dokumen per hari, tiap transaksi satu kunci, ditulis bergiliran
@@ -160,26 +161,25 @@ let tt;const toast=(m,undo)=>{const t=$('toast'),b=t.lastElementChild;t.firstEle
 
 
 function chips(el,arr,cur,fn){el.innerHTML=arr.map(([k,l])=>`<button type="button" data-k="${esc(k)}" aria-pressed="${String(k)===String(cur)}">${esc(l)}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(b){const k=b.dataset.k;fn(k);el.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus()}}}
-const cur=()=>{const l=prods(),p=l.find(x=>x.id===F.p)||l[0];F.p=p.id;if(!p.satuan[F.u])F.u=0;return p};
+const cur=()=>{const l=prods(),p=l.find(x=>x.id===F.p)||l[0];F.p=p.id;return p};
 const ferr=m=>{$('ferr').hidden=!m;$('ferr').textContent=m||''};
-const price=()=>{$('harga').value=rib(N(cur().satuan[F.u].harga))};
+const price=()=>{$('harga').value=rib(N(cur().harga))};
 function form(){
  const p=cur();$('picks').innerHTML=prods().map(x=>`<button type="button" data-k="${esc(x.id)}" aria-pressed="${x.id===F.p}">${ART[x.jenis]||ART.beras}${esc(x.nama)}</button>`).join('');
- chips($('units'),p.satuan.map((u,i)=>[i,u.nama]),F.u,k=>{F.u=+k;price();form()});
  calc()}
-function calc(){$('hargal').textContent='Harga per '+cur().satuan[F.u].nama;$('total').textContent=rp((pd($('qty').value)||0)*pr($('harga').value));$('save').disabled=!ready||busy}
-$('picks').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;if(k!==F.p){F.p=k;F.u=0;price()}form();$('picks').querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus()};
+function calc(){$('total').textContent=rp((pd($('qty').value)||0)*pr($('harga').value));$('save').disabled=!ready||busy}
+$('picks').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;if(k!==F.p){F.p=k;price()}form();$('picks').querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus()};
 document.addEventListener('input',e=>{if(e.target.matches('[data-rp]'))e.target.value=rib(pr(e.target.value));if(e.target.closest('#v-catat')){ferr();calc()}});
 for(const[b,d]of[['min',-1],['plus',1]])$(b).onclick=()=>{$('qty').value=ang(Math.max(0,(pd($('qty').value)||0)+d)).replace(/\./g,'');ferr();calc()};
 const simpan=async(btn,f)=>{ferr();busy=true;calc();const t=btn.textContent;btn.textContent='Menyimpan…';try{await f()}catch(e){ferr(why(e))}busy=false;btn.textContent=t;form()};
-$('f-jual').onsubmit=e=>{e.preventDefault();if(busy||!ready)return;const p=cur(),i=F.u,u=p.satuan[i],qty=pd($('qty').value),harga=pr($('harga').value);
+$('f-jual').onsubmit=e=>{e.preventDefault();if(busy||!ready)return;const p=cur(),qty=pd($('qty').value),harga=pr($('harga').value);
  if(!(qty>0)){ferr('Isi jumlah yang terjual.');return $('qty').focus()}
  if(!harga){ferr('Isi harga jualnya.');return $('harga').focus()}
- const id=F.id,tgl=now(),kg=r3(qty*N(u.kg)),total=Math.round(qty*harga);
- simpan($('save'),async()=>{await put(tgl,{[id]:{tipe:'jual',ts:Date.now(),p:p.id,nama:p.nama,jenis:p.jenis,satuan:u.nama,isi:N(u.kg),qty,kg,harga,total,modal:Math.round(kg*N(p.modal)),pembeli:'',utang:false}});
-  F.id=uid();$('qty').value='1';toast(`Tersimpan: ${p.nama} ${ang(qty)} ${u.nama}, ${rp(total)}`,()=>put(tgl,{[id]:null}));
+ const id=F.id,tgl=now(),total=Math.round(qty*harga);
+ simpan($('save'),async()=>{await put(tgl,{[id]:{tipe:'jual',ts:Date.now(),p:p.id,nama:p.nama,jenis:p.jenis,satuan:'',isi:0,qty,kg:0,harga,total,modal:0,pembeli:'',utang:false}});
+  F.id=uid();$('qty').value='1';toast(`Tersimpan: ${p.nama} ${ang(qty)} × ${rp(harga)}, ${rp(total)}`,()=>put(tgl,{[id]:null}));
   // Harga terakhir diingat untuk penjualan berikutnya
-  if(harga!==N(u.harga)){const{id:_,...x}=p;await saveP(p.id,{...x,satuan:x.satuan.map((y,j)=>j===i?{...y,harga}:y)}).catch(()=>{})}})};
+  if(harga!==N(p.harga)){const{id:_,...x}=p;await saveP(p.id,{...x,harga}).catch(()=>{})}})};
 
 // Jam diambil dari waktu simpan; kosong kalau tanggal catatan lama pernah dipindah tanpa jam
 const jam=t=>{const d=new Date(N(t.ts));return N(t.ts)&&iso(d)===t.tgl?String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):''};
@@ -196,19 +196,19 @@ function xlsx(l,judul){
  // Gaya sel: 1 judul, 2 kepala tabel, 3 tanggal, 4 jam, 5 angka, 6 rupiah, 7 total rupiah, 8 tebal
  const X=v=>esc(String(v??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'')),S=(v,g=0)=>({v,g,s:1}),A=(v,g,f)=>({v,g,f});
  const sheet=(rows,w,beku)=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0">${beku?`<pane ySplit="${beku}" topLeftCell="A${beku+1}" activePane="bottomLeft" state="frozen"/>`:''}</sheetView></sheetViews><cols>${w.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((r,i)=>`<row r="${i+1}">${r.map((c,j)=>{if(!c)return'';const a=`r="${'ABCDEFG'[j]}${i+1}" s="${c.g||0}"`;return c.s?`<c ${a} t="inlineStr"><is><t xml:space="preserve">${X(c.v)}</t></is></c>`:`<c ${a}>${c.f?`<f>${c.f}</f>`:''}<v>${N(c.v)}</v></c>`}).join('')}</row>`).join('')}</sheetData><pageSetup paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>`;
- const a=[...l].reverse(),hr=t=>{const[y,m,d]=t.tgl.split('-');return Date.UTC(y,m-1,d)/864e5+25569},jm=t=>{const j=jam(t);if(!j)return null;const[h,m]=j.split(':');return A((+h*60+ +m)/1440,4)},K=x=>x.map(v=>S(v,2));
- const data=[[S('Penjualan: '+judul,1)],[],K(['Tanggal','Jam','Barang','Jumlah','Satuan','Harga','Total']),...a.map(t=>[A(hr(t),3),jm(t),S(t.nama),A(t.qty,5),S(t.satuan),A(t.harga,6),A(t.total,6)])];
- data.push([S('Total',8),null,null,null,null,null,A(sumb(a,'total'),7,`SUM(G4:G${data.length})`)]);
- const by={};for(const t of a){const x=by[JSON.stringify([t.nama,t.satuan])]??={nama:t.nama,satuan:t.satuan,qty:0,total:0};x.qty+=N(t.qty);x.total+=N(t.total)}
- const rk=[[S('Rekap: '+judul,1)],[],K(['Barang','Jumlah terjual','Satuan','Total']),...Object.values(by).sort((x,y)=>x.nama.localeCompare(y.nama)||y.total-x.total).map(x=>[S(x.nama),A(r3(x.qty),5),S(x.satuan),A(x.total,6)])];
- rk.push([S('Total',8),null,null,A(sumb(a,'total'),7,`SUM(D4:D${rk.length})`)]);
+ const nm=t=>t.nama+(t.satuan?` (${t.satuan})`:''),a=[...l].reverse(),hr=t=>{const[y,m,d]=t.tgl.split('-');return Date.UTC(y,m-1,d)/864e5+25569},jm=t=>{const j=jam(t);if(!j)return null;const[h,m]=j.split(':');return A((+h*60+ +m)/1440,4)},K=x=>x.map(v=>S(v,2));
+ const data=[[S('Penjualan: '+judul,1)],[],K(['Tanggal','Jam','Barang','Jumlah','Harga','Total']),...a.map(t=>[A(hr(t),3),jm(t),S(nm(t)),A(t.qty,5),A(t.harga,6),A(t.total,6)])];
+ data.push([S('Total',8),null,null,null,null,A(sumb(a,'total'),7,`SUM(F4:F${data.length})`)]);
+ const by={};for(const t of a){const x=by[nm(t)]??={nama:nm(t),qty:0,total:0};x.qty+=N(t.qty);x.total+=N(t.total)}
+ const rk=[[S('Rekap: '+judul,1)],[],K(['Barang','Jumlah terjual','Total']),...Object.values(by).sort((x,y)=>x.nama.localeCompare(y.nama)||y.total-x.total).map(x=>[S(x.nama),A(r3(x.qty),5),A(x.total,6)])];
+ rk.push([S('Total',8),null,A(sumb(a,'total'),7,`SUM(C4:C${rk.length})`)]);
  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',O='http://schemas.openxmlformats.org/',M='application/vnd.openxmlformats-officedocument.spreadsheetml.';
  return zip({'[Content_Types].xml':`${H}<Types xmlns="${O}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${M}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${M}styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${M}worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="${M}worksheet+xml"/></Types>`,
   '_rels/.rels':`${H}<Relationships xmlns="${O}package/2006/relationships"><Relationship Id="rId1" Type="${O}officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
   'xl/workbook.xml':`${H}<workbook xmlns="${O}spreadsheetml/2006/main" xmlns:r="${O}officeDocument/2006/relationships"><sheets><sheet name="Penjualan" sheetId="1" r:id="rId1"/><sheet name="Rekap" sheetId="2" r:id="rId2"/></sheets></workbook>`,
   'xl/_rels/workbook.xml.rels':`${H}<Relationships xmlns="${O}package/2006/relationships">${[1,2].map(i=>`<Relationship Id="rId${i}" Type="${O}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rId3" Type="${O}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
   'xl/styles.xml':`${H}<styleSheet xmlns="${O}spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="hh:mm"/><numFmt numFmtId="166" formatCode="&quot;Rp&quot;#,##0"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC21F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">${[[0,0,0],[0,2,0],[0,1,2],[164,0,0],[165,0,0],[0,0,0],[166,0,0],[166,1,0],[0,1,0]].map(([n,f,b])=>`<xf numFmtId="${n}" fontId="${f}" fillId="${b}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
-  'xl/worksheets/sheet1.xml':sheet(data,[13,8,18,10,16,14,16],3),'xl/worksheets/sheet2.xml':sheet(rk,[18,16,16,16],3)})}
+  'xl/worksheets/sheet1.xml':sheet(data,[13,8,24,10,14,16],3),'xl/worksheets/sheet2.xml':sheet(rk,[24,16,16],3)})}
 $('xls').onclick=()=>{const[awal,judul]=pilih();unduh(ini().filter(t=>t.tgl.startsWith(awal)),judul,awal)};
 $('lamax').onclick=()=>{const l=tua();if(l.length)unduh(l,rentang(l),[...new Set([l.at(-1),l[0]].map(t=>t.tgl.slice(0,7)))].join('-sampai-'))};
 const rentang=l=>[...new Set([l.at(-1),l[0]].map(t=>nb(t.tgl.slice(0,7))))].join(' sampai ');
@@ -217,10 +217,10 @@ function rekap(){
  chips($('per'),[['hari','Hari ini'],['tgl','Per tanggal'],['bulan','Bulan ini']],per,k=>{per=k;show=60;rekap()});
  $('hariw').hidden=per!=='tgl';$('hari').min=bln()+'-01';$('hari').max=now();if(!$('hari').value.startsWith(bln()))$('hari').value=now();$('hplus').disabled=$('hari').value>=now();$('hmin').disabled=$('hari').value<=bln()+'-01';
  const[awal]=pilih(),l=ini().filter(t=>t.tgl.startsWith(awal)),a=sumb(l,'total'),by={};
- for(const t of l){const x=by[t.p]??={nama:t.nama,q:{},total:0};x.q[t.satuan]=r3((x.q[t.satuan]||0)+N(t.qty));x.total+=N(t.total)}
- $('kpi').innerHTML=`<div class="all">Total penjualan<b>${rp(a)}</b></div>${Object.values(by).sort((x,y)=>x.nama.localeCompare(y.nama)).map(x=>`<div>${esc(x.nama)} terjual${Object.entries(x.q).map(([u,n])=>`<b>${ang(n)} ${esc(u)}</b>`).join('')}${rp(x.total)}</div>`).join('')}`;
+ for(const t of l){const x=by[t.p]??={nama:t.nama,q:{},total:0};const u=sat(t);x.q[u]=r3((x.q[u]||0)+N(t.qty));x.total+=N(t.total)}
+ $('kpi').innerHTML=`<div class="all">Total penjualan<b>${rp(a)}</b></div>${Object.values(by).sort((x,y)=>x.nama.localeCompare(y.nama)).map(x=>`<div>${esc(x.nama)} terjual${Object.entries(x.q).map(([u,n])=>`<b>${ang(n)}${esc(u)}</b>`).join('')}${rp(x.total)}</div>`).join('')}`;
  $('xls').disabled=!dl||!l.length;const o=tua();$('lama').hidden=!o.length;$('lamax').disabled=!dl;if(o.length){$('lamaj').textContent='Penjualan '+rentang(o)+': '+rp(sumb(o,'total'));$('lamat').textContent=`${o.length} catatan ini sudah dikeluarkan dari rekap dan akan dihapus permanen. Unduh dulu kalau masih diperlukan.`}const g={};for(const t of l)(g[t.tgl]??=[]).push(t);const k=Object.keys(g);
- $('log').innerHTML=k.length?k.slice(0,show).map(d=>`<div class="day"><span>${d===now()?'Hari ini':tg(d)}</span><span>${rp(sumb(g[d],'total'))}</span></div>${g[d].map(t=>`<button type="button" class="row" data-t="${esc(t.tgl+'/'+t.id)}"><span><b>${esc(t.nama)}</b>${ang(t.qty)} ${esc(t.satuan)} × ${rp(t.harga)}<small>${waktu(t)}</small></span><b>${rp(t.total)}</b></button>`).join('')}`).join('')+(k.length>show?'<p style="margin-top:14px"><button type="button" id="more">Tampilkan hari sebelumnya</button></p>':''):'<p class="mut">Belum ada catatan pada waktu ini.</p>'}
+ $('log').innerHTML=k.length?k.slice(0,show).map(d=>`<div class="day"><span>${d===now()?'Hari ini':tg(d)}</span><span>${rp(sumb(g[d],'total'))}</span></div>${g[d].map(t=>`<button type="button" class="row" data-t="${esc(t.tgl+'/'+t.id)}"><span><b>${esc(t.nama)}</b>${ang(t.qty)}${esc(sat(t))} × ${rp(t.harga)}<small>${waktu(t)}</small></span><b>${rp(t.total)}</b></button>`).join('')}`).join('')+(k.length>show?'<p style="margin-top:14px"><button type="button" id="more">Tampilkan hari sebelumnya</button></p>':''):'<p class="mut">Belum ada catatan pada waktu ini.</p>'}
 $('hari').onchange=rekap;
 for(const[b,d]of[['hmin',-1],['hplus',1]])$(b).onclick=()=>{const[y,m,h]=$('hari').value.split('-');$('hari').value=iso(new Date(y,m-1,+h+d));rekap()};
 $('log').onclick=e=>{if(e.target.id==='more'){show+=60;return rekap()}const b=e.target.closest('.row');if(b)ubah(b.dataset.t)};
@@ -228,7 +228,7 @@ $('log').onclick=e=>{if(e.target.id==='more'){show+=60;return rekap()}const b=e.
 const fi=(id,l,v,x='')=>`<label for="${id}">${l}<input id="${id}" autocomplete="off" value="${esc(v)}" ${x}></label>`;
 const derr=m=>{const e=$('derr');if(e){e.hidden=false;e.textContent=m}else toast(m)};
 function ubah(key){const t=all().find(t=>t.tgl+'/'+t.id===key);if(!t)return;D=t;const R='data-rp inputmode="numeric"';
- $('df').innerHTML=`<h2>Ubah penjualan</h2><p>${esc(t.nama)}</p><div class="two">${fi('d-qty','Jumlah ('+esc(t.satuan)+')',String(N(t.qty)).replace('.',','),'inputmode="decimal"')}${fi('d-uang','Harga per '+esc(t.satuan),rib(N(t.harga)),R)}${fi('d-tgl','Tanggal',t.tgl,'type="date"')}${fi('d-jam','Jam',jam(t),'type="time"')}</div><p class="err" id="derr" role="alert" hidden></p><button class="go" id="dok">Simpan perubahan</button><div class="sum"><button type="button" class="link" id="dx">Tutup</button><button type="button" class="link" id="ddel">Hapus catatan</button></div>`;
+ $('df').innerHTML=`<h2>Ubah penjualan</h2><p>${esc(t.nama)}</p><div class="two">${fi('d-qty',t.satuan?'Jumlah ('+esc(t.satuan)+')':'Jumlah',String(N(t.qty)).replace('.',','),'inputmode="decimal"')}${fi('d-uang',t.satuan?'Harga per '+esc(t.satuan):'Harga',rib(N(t.harga)),R)}${fi('d-tgl','Tanggal',t.tgl,'type="date"')}${fi('d-jam','Jam',jam(t),'type="time"')}</div><p class="err" id="derr" role="alert" hidden></p><button class="go" id="dok">Simpan perubahan</button><div class="sum"><button type="button" class="link" id="dx">Tutup</button><button type="button" class="link" id="ddel">Hapus catatan</button></div>`;
  $('dlg').showModal();$('dx').onclick=()=>$('dlg').close();
  $('ddel').onclick=async()=>{const{id,tgl,...o}=t;try{await put(tgl,{[id]:null});$('dlg').close();toast('Catatan dihapus',()=>put(tgl,{[id]:o}))}catch(e){derr(why(e))}}}
 $('dlg').onclose=()=>{D=null;$('df').innerHTML=''};
