@@ -123,15 +123,16 @@ const rib=v=>v?Math.round(v).toLocaleString('id-ID'):'';
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),now=()=>iso(new Date());
 const tg=(s,o={weekday:'long',day:'numeric',month:'long',year:'numeric'})=>{const[y,m,d]=s.split('-');return new Date(y,m-1,d).toLocaleDateString('id-ID',o)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-// Satuan: [nama, isi dalam kg, harga jual]. 1 kg telur dihitung 16 butir; bisa diubah di Stok.
+// Satuan: [nama, isi dalam kg, harga jual]. 1 kg telur dihitung 16 butir, 1 liter beras 0,8 kg.
 const DEF={telur:{nama:'Telur ayam',jenis:'telur',modal:0,urut:1,satuan:[{nama:'kg',kg:1,harga:0},{nama:'tray',kg:1.875,harga:0},{nama:'butir',kg:.0625,harga:0}]},
- beras:{nama:'Beras',jenis:'beras',modal:0,urut:2,satuan:[{nama:'kg',kg:1,harga:0},{nama:'karung 5 kg',kg:5,harga:0},{nama:'karung 10 kg',kg:10,harga:0},{nama:'karung 25 kg',kg:25,harga:0}]}};
+ beras:{nama:'Beras',jenis:'beras',modal:0,urut:2,satuan:[{nama:'liter',kg:.8,harga:0},{nama:'karung 5 kg',kg:5,harga:0},{nama:'karung 10 kg',kg:10,harga:0},{nama:'karung 25 kg',kg:25,harga:0}]}};
 const ART={telur:`<svg viewBox="0 0 160 96" aria-hidden="true"><ellipse cx="80" cy="87" rx="66" ry="6" fill="#35190b" opacity=".18"/>${[[42,'#d98b52','#bb6c37'],[118,'#e4a26d','#c47a45'],[80,'#f0b985','#d3905a']].map(([x,a,b])=>`<path d="M${x} 10c15 0 25 24 25 42s-11 30-25 30-25-12-25-30 10-42 25-42z" fill="${a}"/><path d="M${x+9} 14c10 9 16 25 16 38 0 18-11 30-25 30-7 0-13-3-18-8 26 2 38-26 27-60z" fill="${b}"/><ellipse cx="${x-9}" cy="33" rx="4" ry="9" fill="#fff" opacity=".55" transform="rotate(18 ${x-9} 33)"/>`).join('')}<path d="M8 66q12 10 24 0t24 0 24 0 24 0 24 0 24 0l-6 22H14z" fill="#8a6a55"/><path d="M12 80h136l-2 8H14z" fill="#6b4f3d"/></svg>`,
  beras:`<svg viewBox="0 0 160 96" aria-hidden="true"><ellipse cx="82" cy="88" rx="62" ry="6" fill="#35190b" opacity=".18"/><path d="M44 24q36-14 72 0c12 20 14 44 6 62q-42 6-84 0c-8-18-6-42 6-62z" fill="#f3e4c4"/><path d="M104 20l12 4c12 20 14 44 6 62l-20 3c10-22 11-46 2-69z" fill="#d8c08f"/><path d="M46 26q34-34 68 0-34 12-68 0z" fill="#fff"/><path d="M42 23q38 15 76 0l2 8q-40 15-80 0z" fill="#c8ab73"/><g fill="#d9cdb4"><ellipse cx="68" cy="18" rx="5" ry="2"/><ellipse cx="82" cy="13" rx="5" ry="2" transform="rotate(30 82 13)"/><ellipse cx="94" cy="20" rx="5" ry="2" transform="rotate(-25 94 20)"/></g><path d="M56 47h42v26H56z" fill="#b32d12"/><text x="77" y="65" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="13" fill="#fff">BERAS</text></svg>`};
 let db,dl,pdoc={},days={},toko={},gotP=0,gotD=0,ready=false,view='catat',per='hari',show=60,busy=false,D=null;
 let F={p:'telur',u:0,id:uid()};
-const prods=()=>{const a={...DEF,...pdoc};return Object.keys(a).map(id=>({id,...a[id]})).filter(p=>!p.arsip&&Array.isArray(p.satuan)&&p.satuan.length).sort((a,b)=>N(a.urut)-N(b.urut))};
-const prod=id=>{const p=pdoc[id]||DEF[id];return p?{id,...p}:null};
+// Data lama beras memakai satuan kg: ganti jadi liter, harganya diisi ulang karena harga per kg tidak sama dengan per liter
+const liter=p=>{if(p.jenis!=='beras'||!Array.isArray(p.satuan)||!p.satuan.some(u=>u.nama==='kg'))return p;const ada=p.satuan.some(u=>u.nama==='liter');return{...p,satuan:p.satuan.flatMap(u=>u.nama!=='kg'?[u]:ada?[]:[{nama:'liter',kg:.8,harga:0}])}};
+const prods=()=>{const a={...DEF,...pdoc};return Object.keys(a).map(id=>({id,...liter(a[id])})).filter(p=>!p.arsip&&Array.isArray(p.satuan)&&p.satuan.length).sort((a,b)=>N(a.urut)-N(b.urut))};
 let cache=null;
 // Jenis catatan lain (pengeluaran, stok) dari versi sebelumnya tetap tersimpan tetapi tidak ditampilkan
 const all=()=>cache||(cache=Object.entries(days).flatMap(([tgl,d])=>Object.entries(d.t||{}).filter(([,t])=>t&&t.tipe==='jual').map(([id,t])=>({...t,id,tgl}))).sort((a,b)=>a.tgl<b.tgl?1:a.tgl>b.tgl?-1:N(b.ts)-N(a.ts)));
@@ -172,8 +173,8 @@ $('f-jual').onsubmit=e=>{e.preventDefault();if(busy||!ready)return;const p=cur()
 function rekap(){
  chips($('per'),[['hari','Hari ini'],['bulan','Per bulan'],['semua','Semua']],per,k=>{per=k;show=60;rekap()});$('bulanw').hidden=per!=='bulan';if(!$('bulan').value)$('bulan').value=now().slice(0,7);
  const awal=per==='hari'?now():per==='bulan'?$('bulan').value:'',l=all().filter(t=>t.tgl.startsWith(awal)),a=sumb(l,'total'),by={};
- for(const t of l){const x=by[t.p]??={nama:t.nama,kg:0,total:0};x.nama=t.nama;x.kg+=N(t.kg);x.total+=N(t.total)}
- $('kpi').innerHTML=`<div class="all">Total penjualan<b>${rp(a)}</b></div>${Object.values(by).sort((x,y)=>x.nama.localeCompare(y.nama)).map(x=>`<div>${esc(x.nama)} terjual<b>${ang(x.kg)} kg</b>${rp(x.total)}</div>`).join('')}`;
+ for(const t of l){const x=by[t.p]??={nama:t.nama,q:{},total:0};x.q[t.satuan]=r3((x.q[t.satuan]||0)+N(t.qty));x.total+=N(t.total)}
+ $('kpi').innerHTML=`<div class="all">Total penjualan<b>${rp(a)}</b></div>${Object.values(by).sort((x,y)=>x.nama.localeCompare(y.nama)).map(x=>`<div>${esc(x.nama)} terjual${Object.entries(x.q).map(([u,n])=>`<b>${ang(n)} ${esc(u)}</b>`).join('')}${rp(x.total)}</div>`).join('')}`;
  const g={};for(const t of l)(g[t.tgl]??=[]).push(t);const k=Object.keys(g);
  $('log').innerHTML=k.length?k.slice(0,show).map(d=>`<div class="day"><span>${d===now()?'Hari ini':tg(d)}</span><span>${rp(sumb(g[d],'total'))}</span></div>${g[d].map(t=>`<button type="button" class="row" data-t="${esc(t.tgl+'/'+t.id)}"><span><b>${esc(t.nama)}</b>${ang(t.qty)} ${esc(t.satuan)} × ${rp(t.harga)}</span><b>${rp(t.total)}</b></button>`).join('')}`).join('')+(k.length>show?'<p style="margin-top:14px"><button type="button" id="more">Tampilkan hari sebelumnya</button></p>':''):'<p class="mut">Belum ada catatan pada waktu ini.</p>'}
 $('bulan').onchange=rekap;
